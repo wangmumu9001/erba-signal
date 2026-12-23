@@ -9,7 +9,6 @@
   MAIL_FROM       发件QQ邮箱地址, 如 xxx@qq.com
   MAIL_AUTH_CODE  QQ邮箱SMTP授权码 (非登录密码)
   MAIL_TO         收件人邮箱, 多个用逗号分隔
-  MAIL_SKIP_DEDUP 1=测试模式: 跳过去重拦截且不写已发记录(配合单收件人测试)
 若 MAIL_FROM 未配置 → 进入 dry-run 模式, 只打印邮件内容不发信(便于调试)
 """
 import os
@@ -436,22 +435,15 @@ def main() -> int:
 
     to_addrs = [a.strip() for a in to_str.split(",") if a.strip()]
 
-    skip_dedup = os.environ.get("MAIL_SKIP_DEDUP", "").strip().lower() in ("1", "true", "yes")
-
     # 幂等去重: 该数据日期的信已发过 → 跳过 (保证重复触发也不重复发信)
-    if skip_dedup:
-        print("[TEST] 测试模式: 跳过去重拦截, 不写已发记录")
-    elif already_sent(SENT_FILE, today_str):
+    if already_sent(SENT_FILE, today_str):
         print(f"[DEDUP] {today_str} 的日报已发送过, 跳过本次(如需强制重发, 删 sent_dates.txt 中对应行)")
         return 0
 
     try:
         send_mail(from_addr, auth_code, to_addrs, subject, body,
                   html_body=body_html, chart_path=chart_path)
-        if not skip_dedup:
-            mark_sent(SENT_FILE, today_str)
-        else:
-            print("[TEST] 测试模式: 未写入已发记录")
+        mark_sent(SENT_FILE, today_str)
         print(f"✅ 邮件已发送 → {to_addrs} (已记录 {today_str}, 防重复)")
     except Exception as e:
         traceback.print_exc()
